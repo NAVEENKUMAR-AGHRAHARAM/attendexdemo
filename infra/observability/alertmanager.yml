@@ -1,0 +1,9 @@
+route:
+  receiver: 'slack-notifications'
+
+receivers:
+- name: 'slack-notifications'
+  slack_configs:
+  - api_url: 'SLACK_WEBHOOK_URL_PLACEHOLDER'
+    channel: '#alerts'
+    text: "Summary: {{ .CommonAnnotations.summary }}\nDescription: {{ .CommonAnnotations.description }}"

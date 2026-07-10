@@ -1,0 +1,66 @@
+image:
+  repository: "123456789012.dkr.ecr.us-east-1.amazonaws.com"
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+services:
+  employee:
+    name: attendx-employee-service
+    port: 8001
+    replicas: 2
+  attendance:
+    name: attendx-attendance-service
+    port: 8002
+    replicas: 2
+  performance:
+    name: attendx-performance-service
+    port: 8003
+    replicas: 2
+  leave:
+    name: attendx-leave-service
+    port: 8004
+    replicas: 2
+  recognition:
+    name: attendx-recognition-service
+    port: 8005
+    replicas: 2
+  notification:
+    name: attendx-notification-service
+    port: 8006
+    replicas: 2
+  ai:
+    name: attendx-ai-service
+    port: 8007
+    replicas: 2
+  reporting:
+    name: attendx-reporting-service
+    port: 8008
+    replicas: 2
+
+env:
+  DATABASE_URL: "postgresql+asyncpg://postgres:postgres@attendx-db.local:5432/attendx"
+  REDIS_URL: "redis://attendx-redis.local:6379/0"
+  KAFKA_BOOTSTRAP_SERVERS: "attendx-kafka.local:9092"
+  MINIO_URL: "http://attendx-minio.local:9000"
+  MILVUS_URI: "http://attendx-milvus.local:19530"
+
+ingress:
+  enabled: true
+  className: "kong"
+  hosts:
+    - host: api.attendx.local
+      paths:
+        - path: /api/v1/employees
+          service: employee
+        - path: /api/v1/attendance
+          service: attendance
+        - path: /api/v1/goals
+          service: performance
+        - path: /api/v1/leaves
+          service: leave
+        - path: /api/v1/recognitions
+          service: recognition
+        - path: /api/v1/ai
+          service: ai
+        - path: /api/v1/reports
+          service: reporting

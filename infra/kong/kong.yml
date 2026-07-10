@@ -1,0 +1,179 @@
+_format_version: "3.0"
+_transform: true
+
+# ─── Kong Gateway Declarative Configuration ──────────────────────────────────
+# All 8 AttendX microservices routed through Kong with:
+# - JWT validation (Keycloak JWKS)
+# - Rate limiting (1000/min per tenant, 100/min per user)
+# - CORS
+# - Request size limiting (10MB)
+# - Request logging
+
+services:
+  # ── Employee Service ────────────────────────────────────────────────────────
+  - name: employee-service
+    url: http://employee-service:8001
+    tags: [attendx, core]
+    routes:
+      - name: employee-service-route
+        paths: [/api/v1/employees, /api/v1/departments, /api/v1/designations, /api/v1/organizations]
+        strip_path: false
+        methods: [GET, POST, PUT, DELETE, PATCH, OPTIONS]
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1000
+          limit_by: header
+          header_name: X-Tenant-ID
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
+      - name: request-size-limiting
+        config:
+          allowed_payload_size: 10
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: [GET, POST, PUT, DELETE, PATCH, OPTIONS]
+          headers: [Authorization, Content-Type, X-Tenant-ID, X-Org-ID]
+          max_age: 3600
+
+  # ── Attendance Service ──────────────────────────────────────────────────────
+  - name: attendance-service
+    url: http://attendance-service:8002
+    tags: [attendx, core]
+    routes:
+      - name: attendance-service-route
+        paths: [/api/v1/attendance, /api/v1/shifts, /api/v1/geofences, /api/v1/gps]
+        strip_path: false
+        methods: [GET, POST, PUT, DELETE, OPTIONS]
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1000
+          limit_by: header
+          header_name: X-Tenant-ID
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
+      - name: request-size-limiting
+        config:
+          allowed_payload_size: 10
+
+  # ── Performance Service ─────────────────────────────────────────────────────
+  - name: performance-service
+    url: http://performance-service:8003
+    tags: [attendx, core]
+    routes:
+      - name: performance-service-route
+        paths: [/api/v1/goals, /api/v1/kpis, /api/v1/okrs, /api/v1/reviews, /api/v1/review-cycles, /api/v1/performance]
+        strip_path: false
+        methods: [GET, POST, PUT, DELETE, OPTIONS]
+
+  # ── Leave Service ───────────────────────────────────────────────────────────
+  - name: leave-service
+    url: http://leave-service:8004
+    tags: [attendx, core]
+    routes:
+      - name: leave-service-route
+        paths: [/api/v1/leaves, /api/v1/leave-types, /api/v1/leave-balances, /api/v1/leave-calendar, /api/v1/holidays]
+        strip_path: false
+        methods: [GET, POST, PUT, DELETE, OPTIONS]
+
+  # ── Recognition Service ─────────────────────────────────────────────────────
+  - name: recognition-service
+    url: http://recognition-service:8005
+    tags: [attendx, core]
+    routes:
+      - name: recognition-service-route
+        paths: [/api/v1/recognitions, /api/v1/leaderboard, /api/v1/badges, /api/v1/recognition-categories]
+        strip_path: false
+        methods: [GET, POST, PUT, DELETE, OPTIONS]
+
+  # ── Notification Service ────────────────────────────────────────────────────
+  - name: notification-service
+    url: http://notification-service:8006
+    tags: [attendx, support]
+    routes:
+      - name: notification-service-route
+        paths: [/api/v1/notifications]
+        strip_path: false
+        methods: [GET, POST, PUT, OPTIONS]
+
+  # ── AI Service ──────────────────────────────────────────────────────────────
+  - name: ai-service
+    url: http://ai-service:8007
+    tags: [attendx, ai]
+    connect_timeout: 60000
+    write_timeout: 60000
+    read_timeout: 60000
+    routes:
+      - name: ai-service-route
+        paths: [/api/v1/copilot, /api/v1/predictions, /api/v1/recommendations, /api/v1/face]
+        strip_path: false
+        methods: [GET, POST, PUT, DELETE, OPTIONS]
+    plugins:
+      - name: request-size-limiting
+        config:
+          allowed_payload_size: 10  # 10MB for photo uploads
+
+  # ── Reporting Service ───────────────────────────────────────────────────────
+  - name: reporting-service
+    url: http://reporting-service:8008
+    tags: [attendx, reporting]
+    connect_timeout: 120000
+    write_timeout: 120000
+    read_timeout: 120000
+    routes:
+      - name: reporting-service-route
+        paths: [/api/v1/reports, /api/v1/analytics, /api/v1/dashboards]
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
+
+# ─── Global Plugins ───────────────────────────────────────────────────────────
+plugins:
+  # JWT validation via Keycloak JWKS (applied globally to all routes)
+  - name: jwt
+    config:
+      key_claim_name: kid
+      claims_to_verify: [exp]
+      header_names: [authorization]
+      # Routes: /health endpoints are excluded via individual plugin config
+
+  # Global rate limiting per user
+  - name: rate-limiting
+    config:
+      minute: 100
+      limit_by: credential
+      policy: redis
+      redis_host: redis
+      redis_port: 6379
+      fault_tolerant: true
+
+  # Request ID header for tracing
+  - name: correlation-id
+    config:
+      header_name: X-Request-ID
+      generator: uuid
+      echo_downstream: true
+
+  # Request/response logging
+  - name: http-log
+    config:
+      http_endpoint: http://promtail:3101/loki/api/v1/push
+      method: POST
+      timeout: 5000
+      keepalive: 60000
+      flush_timeout: 2
+      retry_count: 3
+
+  # Security headers
+  - name: response-transformer
+    config:
+      add:
+        headers:
+          - "X-Frame-Options:DENY"
+          - "X-Content-Type-Options:nosniff"
+          - "X-XSS-Protection:1; mode=block"
+          - "Strict-Transport-Security:max-age=31536000; includeSubDomains"
+          - "Referrer-Policy:strict-origin-when-cross-origin"

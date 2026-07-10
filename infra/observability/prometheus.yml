@@ -1,0 +1,38 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "employee-service"
+    static_configs:
+      - targets: ["employee-service:8001"]
+    metrics_path: "/metrics"
+
+  - job_name: "attendance-service"
+    static_configs:
+      - targets: ["attendance-service:8002"]
+    metrics_path: "/metrics"
+
+  - job_name: "performance-service"
+    static_configs:
+      - targets: ["performance-service:8003"]
+    metrics_path: "/metrics"
+
+  - job_name: "leave-service"
+    static_configs:
+      - targets: ["leave-service:8004"]
+    metrics_path: "/metrics"
+
+  - job_name: "recognition-service"
+    static_configs:
+      - targets: ["recognition-service:8005"]
+    metrics_path: "/metrics"
+
+  - job_name: "ai-service"
+    static_configs:
+      - targets: ["ai-service:8007"]
+    metrics_path: "/metrics"
